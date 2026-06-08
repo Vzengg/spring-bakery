@@ -1,0 +1,159 @@
+const DISCORD_WEBHOOK_URL = "https://discord.com";
+const usersDatabase = { "1": "1" };
+
+const productsData = [
+    { name: "Экспрессо", price: 3.50, category: "coffee" },
+    { name: "Американо", price: 3.25, category: "coffee" },
+    { name: "Латте", price: 4.75, category: "coffee" },
+    { name: "Кленовый латте", price: 5.50, category: "coffee" },
+    { name: "Капучино", price: 4.25, category: "coffee" },
+    { name: "Чай Чёрный", price: 3.25, category: "tea" },
+    { name: "Чай Зелёный", price: 3.25, category: "tea" },
+    { name: "Чай Травяной", price: 3.50, category: "tea" },
+    { name: "Чай Ягодный", price: 3.75, category: "tea" },
+    { name: "Чай Масала", price: 4.50, category: "tea" },
+    { name: "Брауни классический", price: 4.00, category: "cakes" },
+    { name: "Брауни с кофе", price: 4.50, category: "cakes" },
+    { name: "Мафин классический", price: 3.50, category: "cakes" },
+    { name: "Мафин лимонный", price: 3.75, category: "cakes" },
+    { name: "Пончик шоколадный", price: 3.25, category: "cakes" },
+    { name: "Пончик клубничный", price: 3.25, category: "cakes" },
+    { name: "Пончик с Oreo", price: 3.75, category: "cakes" },
+    { name: "Пончик черничный", price: 3.25, category: "cakes" },
+    { name: "Хлеб на закваске", price: 7.00, category: "bakery" },
+    { name: "Хлеб кукурузный с мёдом", price: 6.50, category: "bakery" },
+    { name: "Хлеб овсяный", price: 6.50, category: "bakery" },
+    { name: "Хлеб пшеничный", price: 6.50, category: "bakery" },
+    { name: "Хлеб цельнозерновой", price: 6.00, category: "bakery" },
+    { name: "Слойка с сыром", price: 4.25, category: "bakery" },
+    { name: "Булка с коррицей", price: 4.00, category: "bakery" },
+    { name: "Шоколадное печенье", price: 2.50, category: "bakery" },
+    { name: "Огуречный с мятой", price: 8.00, category: "drinks" },
+    { name: "Арбузно-лаймовый", price: 8.00, category: "drinks" },
+    { name: "Классический Мохито", price: 7.50, category: "drinks" },
+    { name: "Фруктовые фреши", price: 5.00, category: "drinks" },
+    { name: "Пирог ягодный (кусок)", price: 3.50, category: "pies" },
+    { name: "Клубнично-шоколадный торт", price: 3.75, category: "pies" }
+];
+
+let cart = {}; let totalSum = 0; let loggedInUser = ""; let isShiftOpen = false; let isPaused = false;
+const menuGrid = document.getElementById('menu-grid');
+const receiptEl = document.getElementById('receipt');
+const totalPriceEl = document.getElementById('total-price');
+const cashGivenEl = document.getElementById('cash-given');
+const changeValueEl = document.getElementById('change-value');
+const changeDisplayEl = document.getElementById('change-display');
+const lockOverlay = document.getElementById('lock-overlay');
+const shiftBtn = document.getElementById('shift-btn');
+const pauseBtn = document.getElementById('pause-btn');
+const cancelBtn = document.getElementById('cancel-btn');
+const checkoutBtn = document.getElementById('checkout-btn');
+const errorEl = document.getElementById('error-msg');
+
+document.getElementById('login-submit-btn').addEventListener('click', tryLogin);
+
+function tryLogin() {
+    const userInp = document.getElementById('username').value.trim();
+    const passInp = document.getElementById('password').value;
+    errorEl.style.display = 'none';
+    if (usersDatabase[userInp] && usersDatabase[userInp] === passInp) {
+        loggedInUser = userInp;
+        document.getElementById('current-cashier').innerText = loggedInUser;
+        document.getElementById('auth-screen').style.display = 'none';
+        document.getElementById('main-app').style.display = 'flex';
+        renderMenu(productsData);
+    } else { errorEl.style.display = 'block'; }
+}
+
+function sendToDiscord(title, description, color) {
+    if (!DISCORD_WEBHOOK_URL) return;
+    fetch(DISCORD_WEBHOOK_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ embeds: [{ title, description, color, timestamp: new Date().toISOString(), footer: { text: "Spring Bakery POS" } }] })
+    }).catch(err => console.error(err));
+}
+
+shiftBtn.addEventListener('click', function() {
+    if (!isShiftOpen) {
+        isShiftOpen = true; lockOverlay.style.display = 'none';
+        shiftBtn.innerText = 'Закрыть смену'; shiftBtn.className = 'btn-shift btn-main-shift on';
+        pauseBtn.style.display = 'block'; pauseBtn.disabled = false;
+        cashGivenEl.disabled = false; cancelBtn.disabled = false; checkoutBtn.disabled = false;
+        sendToDiscord("🟢 Смена ОТКРЫТА", `**Кассир:** \`${loggedInUser}\` открыл смену.`, 2277470);
+    } else {
+        if (Object.keys(cart).length > 0) { alert('Очистите чек!'); return; }
+        isShiftOpen = false; isPaused = false; lockOverlay.style.display = 'flex'; lockOverlay.innerText = "Для торговли откройте смену";
+        shiftBtn.innerText = 'Открыть смену'; shiftBtn.className = 'btn-shift btn-main-shift off';
+        pauseBtn.style.display = 'none'; pauseBtn.disabled = true;
+        cashGivenEl.disabled = true; cancelBtn.disabled = true; checkoutBtn.disabled = true;
+        sendToDiscord("🔴 Смена ЗАКРЫТА", `**Кассир:** \`${loggedInUser}\` закрыл кассу.`, 15672372);
+    }
+});
+
+pauseBtn.addEventListener('click', function() {
+    if (!isPaused) {
+        isPaused = true; lockOverlay.style.display = 'flex'; lockOverlay.innerText = "Смена на паузе";
+        pauseBtn.innerText = 'Возобновить'; pauseBtn.className = 'btn-shift btn-pause active';
+        cashGivenEl.disabled = true; cancelBtn.disabled = true; checkoutBtn.disabled = true;
+        sendToDiscord("🟡 Смена на ПАУЗЕ", `**Кассир:** \`${loggedInUser}\` ушел на перерыв.`, 16098827);
+    } else {
+        isPaused = false; lockOverlay.style.display = 'none';
+        pauseBtn.innerText = 'На паузу'; pauseBtn.className = 'btn-shift btn-pause';
+        cashGivenEl.disabled = false; cancelBtn.disabled = false; checkoutBtn.disabled = false;
+        sendToDiscord("🟢 Смена ВОЗОБНОВЛЕНА", `**Кассир:** \`${loggedInUser}\` вернулся.`, 3844088);
+    }
+});
+
+function renderMenu(items) {
+    menuGrid.innerHTML = '';
+    items.forEach(product => {
+        const card = document.createElement('div'); card.className = 'product-card';
+        card.innerHTML = `<div class="product-name">${product.name}</div><div class="product-price">$${product.price.toFixed(2)}</div>`;
+        card.addEventListener('click', () => { if(isShiftOpen && !isPaused) addItem(product.name, product.price); });
+        menuGrid.appendChild(card);
+    });
+}
+
+document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const cat = btn.getAttribute('data-cat');
+        renderMenu(cat === 'all' ? productsData : productsData.filter(p => p.category === cat));
+    });
+});
+
+function addItem(name, price) {
+    cart[name] = cart[name] ? { price, count: cart[name].count + 1 } : { price, count: 1 };
+    totalSum += price; renderReceipt(); calculateChange();
+}
+
+function renderReceipt() {
+    receiptEl.innerHTML = ''; const keys = Object.keys(cart);
+    if (keys.length === 0) { receiptEl.innerHTML = '<div style="color:#64748b;text-align:center;margin-top:auto;margin-bottom:auto;">Чек пуст.</div>'; totalPriceEl.innerText = '0.00 $'; return; }
+    keys.forEach(k => {
+        const row = document.createElement('div'); row.className = 'receipt-item';
+        row.innerHTML = `<span>${k}${cart[k].count > 1 ? ' (x'+cart[k].count+')':''}</span><span>$${(cart[k].price * cart[k].count).toFixed(2)}</span>`;
+        receiptEl.appendChild(row);
+    });
+    totalPriceEl.innerText = `${totalSum.toFixed(2)} $`;
+}
+
+cashGivenEl.addEventListener('input', calculateChange);
+function calculateChange() {
+    const val = parseFloat(cashGivenEl.value) || 0; if (val === 0 || totalSum === 0) { changeValueEl.innerText = '0.00 $'; changeDisplayEl.style.color = '#f43f5e'; return; }
+    const diff = val - totalSum; changeValueEl.innerText = `${Math.abs(diff).toFixed(2)} $`;
+    changeDisplayEl.style.color = diff >= 0 ? '#4ade80' : '#f43f5e';
+    if(diff < 0) changeValueEl.innerText = `Нехватка ${Math.abs(diff).toFixed(2)} $`;
+}
+
+cancelBtn.addEventListener('click', () => { cart = {}; totalSum = 0; cashGivenEl.value = ''; renderReceipt(); calculateChange(); });
+
+checkoutBtn.addEventListener('click', function() {
+    if (Object.keys(cart).length === 0) return;
+    const val = parseFloat(cashGivenEl.value) || 0; if (val > 0 && val < totalSum) { alert('Мало денег!'); return; }
+    let list = ""; Object.keys(cart).forEach(k => { list += `• ${k} x${cart[k].count} — $${(cart[k].price * cart[k].count).toFixed(2)}\n`; });
+    sendToDiscord("🛍️ Продан новый заказ", `**Кассир:** \`${loggedInUser}\` пробил чек.\n\n**Товары:**\n${list}\n**Итог:** \`$${totalSum.toFixed(2)}\``, 3685822);
+    alert('Чек пробит!'); cart = {}; totalSum = 0; cashGivenEl.value = ''; renderReceipt(); calculateChange();
+});
